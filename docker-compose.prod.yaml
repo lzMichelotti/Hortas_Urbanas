@@ -45,6 +45,8 @@ services:
       context: ./frontend
       args:
         VITE_API_BASE_URL: https://api.hortasurbanassm.com.br
+        # Coordenador da horta (sensores): só o app Android usa; no navegador fica escondido.
+        VITE_COORDENADOR_URL: http://192.168.4.1
     container_name: horta_caddy
     restart: always
     depends_on:
