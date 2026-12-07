@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { App } from "@capacitor/app"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { lerAlertas, lerNos, lerStatus } from "./api"
+import { registrarMedicao } from "./medicoes"
 import { Coordenador } from "./plugin"
 
 export type EstadoWifi = "procurando" | "com_wifi" | "sem_wifi"
@@ -10,10 +11,25 @@ export type EstadoWifi = "procurando" | "com_wifi" | "sem_wifi"
 // sem disputar o coordenador (uma requisição por vez) com a sincronização da 10.4.
 const INTERVALO_MS = 30_000
 
+let inicioDoPedido = performance.now()
+
+// Eventos da rede no mesmo CSV das requisições (métrica da 10.6): status 1 = conseguiu, 0 = não.
+function medirRede(rota: string, status: number, ms: number) {
+  registrarMedicao({ em: new Date().toISOString(), metodo: "WIFI", rota, status, msNativo: null, msTotal: ms, bytes: 0 })
+}
+
 function pedirRede(setWifi: (e: EstadoWifi) => void) {
+  inicioDoPedido = performance.now()
+  const desde = () => Math.round(performance.now() - inicioDoPedido)
   return Coordenador.conectar().then(
-    () => setWifi("com_wifi"),
-    () => setWifi("sem_wifi"),
+    () => {
+      medirRede("conectar", 1, desde())
+      setWifi("com_wifi")
+    },
+    () => {
+      medirRede("conectar", 0, desde())
+      setWifi("sem_wifi")
+    },
   )
 }
 
@@ -31,10 +47,14 @@ export function useWifiDaHorta() {
     void pedirRede(setWifi)
     const ouvintes = [
       Coordenador.addListener("redeDisponivel", () => {
+        medirRede("rede_disponivel", 1, Math.round(performance.now() - inicioDoPedido))
         setWifi("com_wifi")
         void qc.invalidateQueries({ queryKey: ["coordenador"] })
       }),
-      Coordenador.addListener("redePerdida", () => setWifi("sem_wifi")),
+      Coordenador.addListener("redePerdida", () => {
+        medirRede("rede_perdida", 0, 0)
+        setWifi("sem_wifi")
+      }),
     ]
     return () => {
       for (const o of ouvintes) void o.then((h) => h.remove())
