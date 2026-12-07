@@ -1,9 +1,9 @@
-import { BellRing, CircleCheck } from "lucide-react"
 import { Aviso, EstadoVazio } from "@/components/feedback"
 import { Voltar } from "@/components/voltar"
 import { nomeDoSensor, textoDiaEHora, textoHa, tituloAlerta } from "@/features/coordenador/classificacao"
 import { coordenadorDisponivel } from "@/features/coordenador/disponivel"
 import { PlacaConectar, PlacaProcurando } from "@/features/coordenador/placa"
+import { Certo, Sino } from "@/features/coordenador/sprites"
 import type { Alerta } from "@/features/coordenador/tipos"
 import { useAlertasCoordenador, useWifiDaHorta } from "@/features/coordenador/use-coordenador"
 import { cn } from "@/lib/utils"
@@ -12,6 +12,7 @@ export function AvisosSensoresPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-4">
       <Voltar to="/painel/sensores" />
+      <h1 className="font-pixel text-sm text-hu-bright">Avisos dos sensores</h1>
       {coordenadorDisponivel ? (
         <Avisos />
       ) : (
@@ -41,7 +42,7 @@ function Avisos() {
         )}
         {resolvidos.length > 0 && (
           <section className="flex flex-col gap-3">
-            <h2 className="text-base font-bold text-hu-text">Já resolvidos</h2>
+            <h2 className="font-pixel text-xs text-hu-muted">Já resolvidos</h2>
             <ListaAlertas alertas={resolvidos} />
           </section>
         )}
@@ -81,16 +82,18 @@ function quando(a: Alerta): string | null {
 
 function ItemAlerta({ alerta }: { alerta: Alerta }) {
   const ativo = alerta.estado !== "resolvido"
-  const Icone = ativo ? BellRing : CircleCheck
+  const Icone = ativo ? Sino : Certo
   const detalhe = [nomeDoSensor(alerta.nome), quando(alerta)].filter(Boolean).join(" · ")
   return (
     <li
       className={cn(
-        "flex items-center gap-3 rounded-2xl border-2 bg-hu-panel p-4 text-hu-text",
-        ativo ? "border-amber-500" : "border-hu-soft",
+        "flex items-center gap-3 rounded-md border-2 bg-hu-panel p-4 text-hu-text",
+        ativo
+          ? "border-[#5b3a1a] border-l-8 border-l-amber-500 shadow-[0_3px_0_#5b3a1a] dark:border-[#2a1a0c] dark:border-l-amber-500"
+          : "border-hu-soft",
       )}
     >
-      <Icone className={cn("size-8 shrink-0", ativo ? "text-amber-500" : "text-hu-bright")} aria-hidden />
+      <Icone />
       <div className="flex flex-col">
         <span className="text-base font-bold">{tituloAlerta(alerta.tipo)}</span>
         <span className="text-sm text-hu-muted">{detalhe}</span>

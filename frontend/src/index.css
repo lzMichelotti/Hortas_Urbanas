@@ -61,6 +61,10 @@
 }
 
 :root {
+    --hu-contorno-sprite: #3f2810;
+}
+
+:root {
     --background: var(--color-hu-bg);
     --foreground: var(--color-hu-text);
     --card: var(--color-hu-panel);
@@ -133,6 +137,7 @@
     --color-hu-soft: #2f4434;
     --color-hu-text: #e8f0e8;
     --color-hu-muted: #9fb3a2;
+    --hu-contorno-sprite: #d9c3a0;
     --background: var(--color-hu-bg);
     --card: var(--color-hu-panel);
 }

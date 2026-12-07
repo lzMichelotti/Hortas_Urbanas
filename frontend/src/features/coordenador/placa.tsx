@@ -48,7 +48,7 @@ export function PlacaConectar({ aoConectar, aoJaConectei }: { aoConectar: () => 
       </div>
       <Button
         onClick={aoConectar}
-        className="h-14 gap-3 rounded-xl bg-hu-bright text-lg font-bold text-hu-bg hover:bg-hu-bright/90"
+        className="h-14 gap-3 rounded-xl border-2 border-[#5b3a1a] bg-hu-bright text-lg font-bold text-hu-bg shadow-[0_3px_0_#5b3a1a] transition-transform hover:-translate-y-0.5 hover:bg-hu-bright active:translate-y-0.5 active:shadow-[0_1px_0_#5b3a1a]"
       >
         <Wifi className="size-6" aria-hidden />
         Conectar

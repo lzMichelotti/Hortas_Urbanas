@@ -1,3 +1,4 @@
+import { marcarContatoComAHorta } from "./contato-horta"
 import { registrarMedicao } from "./medicoes"
 import { Coordenador } from "./plugin"
 import type { Alerta, ErroApiCoordenador, NoCoordenador, PaginaLeituras, StatusCoordenador } from "./tipos"
@@ -64,6 +65,7 @@ async function pedir<T>(rota: string, metodo = "GET", corpo?: unknown, esperaMs?
     const codigo = (json as Partial<ErroApiCoordenador>).erro?.codigo
     throw new ErroCoordenador("recusado", resposta.status, codigo)
   }
+  marcarContatoComAHorta()
   return json as T
 }
 

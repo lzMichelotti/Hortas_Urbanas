@@ -1,5 +1,4 @@
-import type { ReactNode } from "react"
-import { Bell, Clock, Database, HardDrive, History, type LucideIcon } from "lucide-react"
+import { Bell, History } from "lucide-react"
 import { Aviso } from "@/components/feedback"
 import { FalaDaGuia } from "@/components/guia"
 import { Voltar } from "@/components/voltar"
@@ -15,6 +14,8 @@ import {
 } from "@/features/coordenador/classificacao"
 import { coordenadorDisponivel } from "@/features/coordenador/disponivel"
 import { PlacaConectar, PlacaProcurando } from "@/features/coordenador/placa"
+import { BarraBlocos, Linha, Linhas, QuadroSensor } from "@/features/coordenador/quadro"
+import { Caixote, Prancheta, Relogio } from "@/features/coordenador/sprites"
 import { IndicadorPuxar } from "@/features/coordenador/puxar"
 import { usePuxarParaAtualizar } from "@/features/coordenador/use-puxar"
 import type { NoCoordenador, StatusCoordenador } from "@/features/coordenador/tipos"
@@ -25,7 +26,7 @@ import {
   useWifiDaHorta,
 } from "@/features/coordenador/use-coordenador"
 import { useSincronia } from "@/features/coordenador/use-sincronia"
-import { cn, plural } from "@/lib/utils"
+import { plural } from "@/lib/utils"
 
 function veredito(
   nos: NoCoordenador[],
@@ -59,6 +60,7 @@ export function SensoresPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-4">
       <Voltar />
+      <h1 className="font-pixel text-sm text-hu-bright">Sensores da horta</h1>
       {coordenadorDisponivel ? (
         <Sensores />
       ) : (
@@ -122,63 +124,31 @@ function Central({ s }: { s: StatusCoordenador }) {
   const memoriaOk = !memoriaComProblema(s)
   const relogioOk = s.hora.valida && !relogioPrecisaManutencao(s)
   return (
-    <section className="mt-2 flex flex-col gap-3">
-      <h2 className="text-base font-bold text-hu-text">Central da horta</h2>
-      <div className="grid grid-cols-3 gap-3">
-        <Bloco icone={Clock} ok={relogioOk} rotulo="relógio">
-          {!s.hora.valida ? "Errado" : relogioOk ? "Certo" : "Conserto"}
-        </Bloco>
-        <Bloco icone={HardDrive} ok={memoriaOk} rotulo="memória">
-          {usado}%
-          <span aria-hidden className="mt-2 block h-2 w-full overflow-hidden rounded-full bg-hu-soft/50">
-            <span
-              className={cn("block h-full rounded-full", memoriaOk ? "bg-hu-bright" : "bg-amber-500")}
-              style={{ width: `${usado}%` }}
-            />
-          </span>
-        </Bloco>
-        <Bloco icone={Database} ok rotulo="leituras">
-          {s.armazenamento.registros.toLocaleString("pt-BR")}
-        </Bloco>
-      </div>
+    <div className="mt-2 flex flex-col gap-3">
+      <QuadroSensor titulo="Central da horta">
+        <Linhas>
+          <Linha icone={<Relogio />} rotulo="Relógio" atencao={!relogioOk}>
+            {!s.hora.valida ? "Errado" : relogioOk ? "Certo" : "Precisa de conserto"}
+          </Linha>
+          <Linha
+            icone={<Caixote />}
+            rotulo="Memória"
+            atencao={!memoriaOk}
+            detalhe={<BarraBlocos pct={usado} atencao={!memoriaOk} className="mt-1 w-28" />}
+          >
+            {usado}% usada
+          </Linha>
+          <Linha icone={<Prancheta />} rotulo="Leituras guardadas">
+            {s.armazenamento.registros.toLocaleString("pt-BR")}
+          </Linha>
+        </Linhas>
+      </QuadroSensor>
       {s.hora.valida && !relogioOk && (
         <Aviso variante="info">
           A hora está certa agora, mas o relógio da central precisa de conserto (pilha ou fio). Se faltar
           energia, a hora pode se perder.
         </Aviso>
       )}
-    </section>
-  )
-}
-
-function Bloco({
-  icone: Icone,
-  ok,
-  rotulo,
-  children,
-}: {
-  icone: LucideIcon
-  ok: boolean
-  rotulo: string
-  children: ReactNode
-}) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col items-center gap-2 rounded-2xl border-2 bg-hu-panel px-2 py-4 text-center",
-        ok ? "border-hu-soft" : "border-amber-500",
-      )}
-    >
-      <Icone className={cn("size-10", ok ? "text-hu-bright" : "text-amber-500")} aria-hidden />
-      <span
-        className={cn(
-          "w-full text-xl font-bold leading-none",
-          ok ? "text-hu-text" : "text-amber-600 dark:text-amber-400",
-        )}
-      >
-        {children}
-      </span>
-      <span className="text-sm text-hu-muted">{rotulo}</span>
     </div>
   )
 }

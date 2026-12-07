@@ -1,9 +1,8 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Copy, Droplets, Sprout, Thermometer } from "lucide-react"
+import { Copy } from "lucide-react"
 import { Carregando, EstadoVazio } from "@/components/feedback"
 import { Voltar } from "@/components/voltar"
-import { Cartao } from "@/features/admin/blocos"
 import { Grafico } from "@/features/coordenador/grafico"
 import {
   contarSemHora,
@@ -13,6 +12,8 @@ import {
   totalGuardadas,
 } from "@/features/coordenador/historico"
 import { medicoesEmCsv } from "@/features/coordenador/medicoes"
+import { QuadroSensor } from "@/features/coordenador/quadro"
+import { Gota, Solo, Termometro } from "@/features/coordenador/sprites"
 import type { LeituraGuardada } from "@/features/coordenador/sincronizacao"
 import { cn, plural } from "@/lib/utils"
 
@@ -44,7 +45,7 @@ export function HistoricoSensoresPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 pb-4">
       <Voltar to="/painel/sensores" />
-      <h1 className="text-xl font-bold text-hu-text">Histórico dos sensores</h1>
+      <h1 className="font-pixel text-sm text-hu-bright">Histórico dos sensores</h1>
 
       {nos.isPending ? (
         <Carregando />
@@ -93,9 +94,9 @@ function Graficos({ mac, periodo }: { mac: string; periodo: number }) {
 
   if (!leituras.data) return <Carregando />
   const series = [
-    { titulo: "Temperatura do ar", icone: Thermometer, formatar: grau, valor: (l: LeituraGuardada) => ok(l, "temperatura", l.temperatura_c) },
-    { titulo: "Umidade do ar", icone: Droplets, formatar: pct, valor: (l: LeituraGuardada) => ok(l, "umidade_ar", l.umidade_ar_pct) },
-    { titulo: "Umidade do solo", icone: Sprout, formatar: pct, valor: (l: LeituraGuardada) => ok(l, "solo", l.solo_pct) },
+    { titulo: "Temperatura do ar", icone: Termometro, formatar: grau, valor: (l: LeituraGuardada) => ok(l, "temperatura", l.temperatura_c) },
+    { titulo: "Umidade do ar", icone: Gota, formatar: pct, valor: (l: LeituraGuardada) => ok(l, "umidade_ar", l.umidade_ar_pct) },
+    { titulo: "Umidade do solo", icone: Solo, formatar: pct, valor: (l: LeituraGuardada) => ok(l, "solo", l.solo_pct) },
   ]
 
   return (
@@ -105,15 +106,17 @@ function Graficos({ mac, periodo }: { mac: string; periodo: number }) {
         {p.intervalo >= 24 * HORA ? "dia" : p.intervalo > HORA ? `${p.intervalo / HORA} horas` : "hora"}
       </p>
       {series.map((s) => (
-        <Cartao key={s.titulo} titulo={s.titulo} icone={s.icone}>
-          <Grafico
-            pontos={mediaPorIntervalo(leituras.data, s.valor, p.intervalo)}
-            desde={desde}
-            ate={ate}
-            intervaloMs={p.intervalo}
-            formatar={s.formatar}
-          />
-        </Cartao>
+        <QuadroSensor key={s.titulo} titulo={s.titulo} icone={<s.icone className="size-7" />}>
+          <div className="p-4">
+            <Grafico
+              pontos={mediaPorIntervalo(leituras.data, s.valor, p.intervalo)}
+              desde={desde}
+              ate={ate}
+              intervaloMs={p.intervalo}
+              formatar={s.formatar}
+            />
+          </div>
+        </QuadroSensor>
       ))}
       {semHora.data ? (
         <p className="text-sm text-hu-muted">
@@ -143,10 +146,10 @@ function Escolha({
           onClick={() => aoEscolher(o.chave)}
           aria-pressed={o.chave === atual}
           className={cn(
-            "h-11 rounded-full border-2 px-4 text-base font-bold focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-hu-bright/50",
+            "h-11 rounded-lg border-2 px-4 text-base font-bold transition-transform focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-hu-bright/50",
             o.chave === atual
-              ? "border-hu-bright bg-hu-bright text-hu-bg"
-              : "border-hu-soft bg-hu-panel text-hu-text hover:bg-black/5",
+              ? "translate-y-0.5 border-[#5b3a1a] bg-hu-bright text-hu-bg shadow-[0_1px_0_#5b3a1a]"
+              : "border-[#5b3a1a] bg-hu-panel text-hu-text shadow-[0_3px_0_#5b3a1a] hover:-translate-y-0.5 dark:border-[#2a1a0c]",
           )}
         >
           {o.rotulo}

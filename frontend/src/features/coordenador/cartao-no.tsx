@@ -1,5 +1,3 @@
-import type { ReactNode } from "react"
-import { BatteryMedium, Clock, Droplets, Sprout, Thermometer, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   bateriaFraca,
@@ -14,6 +12,8 @@ import {
   valorOuProblema,
   type SituacaoNo,
 } from "./classificacao"
+import { Etiqueta, Linha, Linhas, QuadroSensor } from "./quadro"
+import { Bateria, Gota, Relogio, Solo, Termometro } from "./sprites"
 import type { NoCoordenador } from "./tipos"
 
 const grau = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} °C`
@@ -33,93 +33,55 @@ export function CartaoNo({ no, situacao }: { no: NoCoordenador; situacao: Situac
   const arSemResposta = l != null && l.estados.temperatura === "erro" && l.estados.umidade_ar === "erro"
 
   return (
-    <section
-      className={cn(
-        "rounded-2xl border-2 bg-hu-panel p-4 text-hu-text",
-        parado ? "border-amber-500" : "border-hu-soft",
-      )}
+    <QuadroSensor
+      titulo={nomeDoSensor(no.nome, no.cadastrado)}
+      etiqueta={<Etiqueta atencao={parado}>{TEXTO_SITUACAO[situacao]}</Etiqueta>}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-lg font-bold">{nomeDoSensor(no.nome, no.cadastrado)}</h2>
-        <span
-          className={cn(
-            "shrink-0 rounded-full px-3 py-1 text-sm font-bold",
-            parado ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-hu-bright/20 text-hu-text",
-          )}
-        >
-          {TEXTO_SITUACAO[situacao]}
-        </span>
-      </div>
-
       {l == null ? (
-        <p className="mt-3 text-base text-hu-muted">Ainda não mandou nenhuma leitura.</p>
+        <p className="px-4 py-4 text-base text-hu-muted">Ainda não mandou nenhuma leitura.</p>
       ) : (
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <Linhas>
           {arSemResposta ? (
-            <Medida icone={Thermometer} problema rotulo="sensor do ar" className="col-span-2">
+            <Linha icone={<Termometro />} rotulo="Sensor do ar" atencao>
               Sem resposta
-            </Medida>
+            </Linha>
           ) : (
             <>
-              <Medida icone={Thermometer} problema={temProblema(l.estados.temperatura)} rotulo="temperatura">
+              <Linha icone={<Termometro />} rotulo="Temperatura" atencao={temProblema(l.estados.temperatura)}>
                 {valorOuProblema(l.temperatura_c, l.estados.temperatura, grau)}
-              </Medida>
-              <Medida icone={Droplets} problema={temProblema(l.estados.umidade_ar)} rotulo="umidade do ar">
+              </Linha>
+              <Linha icone={<Gota />} rotulo="Umidade do ar" atencao={temProblema(l.estados.umidade_ar)}>
                 {valorOuProblema(l.umidade_ar_pct, l.estados.umidade_ar, pct)}
-              </Medida>
+              </Linha>
             </>
           )}
-          <Medida
-            icone={Sprout}
-            problema={soloComProblema(l)}
-            rotulo={textoClasseSolo(l) && l.solo_pct != null ? pct(l.solo_pct) : "solo"}
+          <Linha
+            icone={<Solo />}
+            rotulo="Umidade do solo"
+            atencao={soloComProblema(l)}
+            detalhe={textoClasseSolo(l) && l.solo_pct != null ? pct(l.solo_pct) : undefined}
           >
             {textoSolo(l)}
-          </Medida>
-        </div>
+          </Linha>
+        </Linhas>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hu-soft/40 pt-3 text-sm text-hu-muted">
-        <span className={cn("flex items-center gap-1.5", parado && "font-bold text-amber-700 dark:text-amber-300")}>
-          <Clock className="size-4 shrink-0" aria-hidden />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t-2 border-dashed border-hu-soft bg-hu-bg/60 px-4 py-2.5 text-sm text-hu-muted">
+        <span className={cn("flex items-center gap-1.5", parado && "font-bold text-amber-700 dark:text-amber-400")}>
+          <Relogio className="size-5 drop-shadow-none" />
           {textoVisto(no)}
           {l && ` · ${textoHoraLeitura(l.hora)}`}
         </span>
         {bateria && (
-          <span
-            className={cn("flex items-center gap-1.5", fraca && "font-bold text-amber-700 dark:text-amber-300")}
-          >
-            <BatteryMedium className="size-4 shrink-0" aria-hidden />
+          <span className={cn("flex items-center gap-1.5", fraca && "font-bold text-amber-700 dark:text-amber-400")}>
+            <Bateria
+              nivel={no.modo_energia === "critico" ? 0 : fraca ? 1 : 3}
+              className="size-5 drop-shadow-none"
+            />
             {bateria}
           </span>
         )}
       </div>
-    </section>
-  )
-}
-
-function Medida({
-  icone: Icone,
-  problema,
-  rotulo,
-  className,
-  children,
-}: {
-  icone: LucideIcon
-  problema: boolean
-  rotulo: string
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <div className={cn("flex flex-col items-center gap-1 text-center", className)}>
-      <Icone className={cn("size-8", problema ? "text-amber-500" : "text-hu-bright")} aria-hidden />
-      <span
-        className={cn("text-base font-bold leading-tight", problema && "text-amber-700 dark:text-amber-300")}
-      >
-        {children}
-      </span>
-      <span className="text-sm text-hu-muted">{rotulo}</span>
-    </div>
+    </QuadroSensor>
   )
 }

@@ -5,6 +5,8 @@ import { useAvisosPedidos } from "@/features/pedidos/use-avisos-pedidos"
 import { RouteBoundary } from "@/components/error-boundary"
 import { Carregando } from "@/components/feedback"
 import { NavInferior } from "@/components/nav-inferior"
+import { AvisoSaidaDaHorta } from "@/features/coordenador/aviso-saida"
+import { coordenadorDisponivel } from "@/features/coordenador/disponivel"
 
 export function PainelLayout() {
   useLembretesColheita()
@@ -24,6 +26,7 @@ export function PainelLayout() {
           </Suspense>
         </RouteBoundary>
       </main>
+      {coordenadorDisponivel && <AvisoSaidaDaHorta />}
       <NavInferior />
     </div>
   )

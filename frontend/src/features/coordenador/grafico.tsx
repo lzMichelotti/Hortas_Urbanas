@@ -44,12 +44,25 @@ export function Grafico({
       <svg
         viewBox={`0 0 ${LARGURA} ${ALTURA}`}
         preserveAspectRatio="none"
-        className="h-28 w-full rounded-lg bg-black/5"
+        className="h-28 w-full border-2 border-hu-soft bg-hu-bg"
         aria-hidden
       >
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line
+            key={f}
+            x1={0}
+            x2={LARGURA}
+            y1={ALTURA * f}
+            y2={ALTURA * f}
+            strokeWidth={1}
+            strokeDasharray="4 4"
+            vectorEffect="non-scaling-stroke"
+            className="stroke-hu-soft"
+          />
+        ))}
         {trechos.map((t, i) =>
           t.length === 1 ? (
-            <circle key={i} cx={x(t[0].t)} cy={y(t[0].v)} r={2.5} className="fill-hu-bright" />
+            <rect key={i} x={x(t[0].t) - 2.5} y={y(t[0].v) - 2.5} width={5} height={5} className="fill-hu-bright" />
           ) : (
             <polyline
               key={i}
