@@ -2,23 +2,34 @@ import type { ReactNode } from "react"
 import { BatteryMedium, Clock, Droplets, Sprout, Thermometer, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
-  classeSolo,
-  estaParado,
+  bateriaFraca,
+  nomeDoSensor,
+  soloComProblema,
+  temProblema,
   textoBateria,
+  textoClasseSolo,
   textoHoraLeitura,
   textoSolo,
   textoVisto,
   valorOuProblema,
+  type SituacaoNo,
 } from "./classificacao"
 import type { NoCoordenador } from "./tipos"
 
 const grau = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} °C`
 const pct = (v: number) => `${Math.round(v)}%`
 
-export function CartaoNo({ no }: { no: NoCoordenador }) {
-  const parado = estaParado(no)
+const TEXTO_SITUACAO: Record<SituacaoNo, string> = {
+  funcionando: "Funcionando",
+  parado: "Parado",
+  sem_bateria: "Sem bateria",
+}
+
+export function CartaoNo({ no, situacao }: { no: NoCoordenador; situacao: SituacaoNo }) {
+  const parado = situacao !== "funcionando"
   const l = no.ultima_leitura
   const bateria = textoBateria(no)
+  const fraca = bateriaFraca(no)
   const arSemResposta = l != null && l.estados.temperatura === "erro" && l.estados.umidade_ar === "erro"
 
   return (
@@ -29,14 +40,14 @@ export function CartaoNo({ no }: { no: NoCoordenador }) {
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-lg font-bold">{no.cadastrado ? no.nome : "Sensor sem nome"}</h2>
+        <h2 className="min-w-0 truncate text-lg font-bold">{nomeDoSensor(no.nome, no.cadastrado)}</h2>
         <span
           className={cn(
             "shrink-0 rounded-full px-3 py-1 text-sm font-bold",
             parado ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-hu-bright/20 text-hu-text",
           )}
         >
-          {parado ? "Parado" : "Funcionando"}
+          {TEXTO_SITUACAO[situacao]}
         </span>
       </div>
 
@@ -50,18 +61,18 @@ export function CartaoNo({ no }: { no: NoCoordenador }) {
             </Medida>
           ) : (
             <>
-              <Medida icone={Thermometer} problema={l.estados.temperatura !== "ok"} rotulo="temperatura">
+              <Medida icone={Thermometer} problema={temProblema(l.estados.temperatura)} rotulo="temperatura">
                 {valorOuProblema(l.temperatura_c, l.estados.temperatura, grau)}
               </Medida>
-              <Medida icone={Droplets} problema={l.estados.umidade_ar !== "ok"} rotulo="umidade do ar">
+              <Medida icone={Droplets} problema={temProblema(l.estados.umidade_ar)} rotulo="umidade do ar">
                 {valorOuProblema(l.umidade_ar_pct, l.estados.umidade_ar, pct)}
               </Medida>
             </>
           )}
           <Medida
             icone={Sprout}
-            problema={classeSolo(l) !== "umido"}
-            rotulo={l.solo_pct != null && l.estados.solo === "ok" ? pct(l.solo_pct) : "solo"}
+            problema={soloComProblema(l)}
+            rotulo={textoClasseSolo(l) && l.solo_pct != null ? pct(l.solo_pct) : "solo"}
           >
             {textoSolo(l)}
           </Medida>
@@ -75,7 +86,9 @@ export function CartaoNo({ no }: { no: NoCoordenador }) {
           {l && ` · ${textoHoraLeitura(l.hora)}`}
         </span>
         {bateria && (
-          <span className="flex items-center gap-1.5">
+          <span
+            className={cn("flex items-center gap-1.5", fraca && "font-bold text-amber-700 dark:text-amber-300")}
+          >
             <BatteryMedium className="size-4 shrink-0" aria-hidden />
             {bateria}
           </span>

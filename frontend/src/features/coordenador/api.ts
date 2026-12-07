@@ -73,4 +73,5 @@ export const lerNos = () => pedir<{ nos: NoCoordenador[] }>("/nos").then((r) => 
 // Prazo de 30 s: no teste com a placa real, páginas oscilaram de 0,5 a 15 s.
 export const lerPagina = (cursor: number | null) =>
   pedir<PaginaLeituras>(`/leituras?ordem=asc&limite=100${cursor == null ? "" : `&cursor=${cursor}`}`, "GET", undefined, 30_000)
-export const lerAlertas = () => pedir<{ alertas: Alerta[] }>("/alertas").then((r) => r.alertas)
+// Com os resolvidos: a tela de avisos mostra o que já passou, e a de sensores filtra os ativos.
+export const lerAlertas = () => pedir<{ alertas: Alerta[] }>("/alertas?incluir=resolvidos").then((r) => r.alertas)

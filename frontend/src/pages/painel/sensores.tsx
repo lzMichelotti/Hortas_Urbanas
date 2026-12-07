@@ -6,27 +6,53 @@ import { Voltar } from "@/components/voltar"
 import { Atalho } from "@/features/admin/blocos"
 import { CartaoNo } from "@/features/coordenador/cartao-no"
 import { CartaoSincronia, ROTA_HISTORICO } from "@/features/coordenador/cartao-sincronia"
-import { estaParado } from "@/features/coordenador/classificacao"
+import {
+  memoriaComProblema,
+  relogioPrecisaManutencao,
+  situacaoNo,
+  temProblema,
+  type SituacaoNo,
+} from "@/features/coordenador/classificacao"
 import { coordenadorDisponivel } from "@/features/coordenador/disponivel"
 import { PlacaConectar, PlacaProcurando } from "@/features/coordenador/placa"
 import { IndicadorPuxar } from "@/features/coordenador/puxar"
 import { usePuxarParaAtualizar } from "@/features/coordenador/use-puxar"
 import type { NoCoordenador, StatusCoordenador } from "@/features/coordenador/tipos"
-import { useNosCoordenador, useStatusCoordenador, useWifiDaHorta } from "@/features/coordenador/use-coordenador"
+import {
+  useAlertasCoordenador,
+  useNosCoordenador,
+  useStatusCoordenador,
+  useWifiDaHorta,
+} from "@/features/coordenador/use-coordenador"
 import { useSincronia } from "@/features/coordenador/use-sincronia"
 import { cn, plural } from "@/lib/utils"
 
-function veredito(nos: NoCoordenador[], s: StatusCoordenador | undefined): string {
+function veredito(
+  nos: NoCoordenador[],
+  situacoes: SituacaoNo[],
+  avisos: number,
+  s: StatusCoordenador | undefined,
+): string {
   if (nos.length === 0) return "Nenhum sensor mandou leitura ainda."
-  const parados = nos.filter(estaParado).length
-  if (parados > 0) return `${plural(parados, "sensor está parado", "sensores estão parados")}.`
-  const comProblema = nos.some((n) => {
+  // Em campo há um nó só: "O sensor está parado" em vez de "1 sensor está parado".
+  const um = nos.length === 1
+  const quantos = (n: number, singular: string, varios: string) =>
+    um ? `O sensor ${singular}` : plural(n, `sensor ${singular}`, `sensores ${varios}`)
+  const osSensores = um ? "O sensor está bem" : "Os sensores estão bem"
+
+  const semBateria = situacoes.filter((x) => x === "sem_bateria").length
+  if (semBateria > 0) return `${quantos(semBateria, "ficou sem bateria", "ficaram sem bateria")}.`
+  const parados = situacoes.filter((x) => x === "parado").length
+  if (parados > 0) return `${quantos(parados, "está parado", "estão parados")}.`
+  const comProblema = nos.filter((n) => {
     const e = n.ultima_leitura?.estados
-    return e != null && (e.temperatura !== "ok" || e.umidade_ar !== "ok" || e.solo !== "ok")
-  })
-  if (comProblema) return "Um sensor precisa de atenção."
-  if (s && !s.hora.valida) return "Os sensores estão bem, mas o relógio da central está errado."
-  return "Tudo certo com os sensores! 🌱"
+    return e != null && (temProblema(e.temperatura) || temProblema(e.umidade_ar) || temProblema(e.solo))
+  }).length
+  if (comProblema > 0) return `${quantos(comProblema, "precisa de atenção", "precisam de atenção")}.`
+  if (avisos > 0) return `${osSensores}. Veja ${avisos === 1 ? "o aviso" : "os avisos"} da horta.`
+  if (s && !s.hora.valida) return `${osSensores}, mas o relógio da central está errado.`
+  if (s && relogioPrecisaManutencao(s)) return `${osSensores}, mas o relógio da central precisa de conserto.`
+  return um ? "Tudo certo com o sensor! 🌱" : "Tudo certo com os sensores! 🌱"
 }
 
 export function SensoresPage() {
@@ -47,25 +73,28 @@ function Sensores() {
   const naRede = wifi === "com_wifi"
   const nos = useNosCoordenador(naRede)
   const status = useStatusCoordenador(naRede)
+  const alertas = useAlertasCoordenador(naRede)
   // Sem Wi-Fi a consulta fica desligada e guarda os dados velhos: não contam como contato.
   const emContato = naRede && Boolean(nos.data) && !nos.isError
   const { estado, sincronizarAgora } = useSincronia(emContato ? nos.dataUpdatedAt : 0)
   const { gestos, puxada, atualizando } = usePuxarParaAtualizar(() =>
-    Promise.all([nos.refetch(), status.refetch(), sincronizarAgora()]),
+    Promise.all([nos.refetch(), status.refetch(), alertas.refetch(), sincronizarAgora()]),
   )
 
   // Perdeu o contato: volta para a placa em vez de mostrar números velhos com um alerta.
   if (nos.data && emContato) {
+    const situacoes = nos.data.map((no) => situacaoNo(no, alertas.data))
+    const avisos = nos.data.reduce((soma, no) => soma + (no.alertas_ativos ?? 0), 0)
     return (
       <div {...gestos} className="flex flex-col gap-4">
         <IndicadorPuxar puxada={puxada} atualizando={atualizando} />
-        <FalaDaGuia>{veredito(nos.data, status.data)}</FalaDaGuia>
+        <FalaDaGuia>{veredito(nos.data, situacoes, avisos, status.data)}</FalaDaGuia>
         <CartaoSincronia estado={estado} />
-        {nos.data.map((no) => (
-          <CartaoNo key={no.mac} no={no} />
+        {nos.data.map((no, i) => (
+          <CartaoNo key={no.mac} no={no} situacao={situacoes[i]} />
         ))}
         <Atalho para="/painel/sensores/avisos" icone={Bell}>
-          Avisos dos sensores
+          {avisos > 0 ? `Avisos dos sensores (${avisos})` : "Avisos dos sensores"}
         </Atalho>
         {status.data && <Central s={status.data} />}
       </div>
@@ -90,13 +119,14 @@ function Sensores() {
 
 function Central({ s }: { s: StatusCoordenador }) {
   const usado = s.armazenamento.total_kb > 0 ? Math.round((s.armazenamento.usado_kb / s.armazenamento.total_kb) * 100) : 0
-  const memoriaOk = s.armazenamento.estado === "ok"
+  const memoriaOk = !memoriaComProblema(s)
+  const relogioOk = s.hora.valida && !relogioPrecisaManutencao(s)
   return (
     <section className="mt-2 flex flex-col gap-3">
       <h2 className="text-base font-bold text-hu-text">Central da horta</h2>
       <div className="grid grid-cols-3 gap-3">
-        <Bloco icone={Clock} ok={s.hora.valida} rotulo="relógio">
-          {s.hora.valida ? "Certo" : "Errado"}
+        <Bloco icone={Clock} ok={relogioOk} rotulo="relógio">
+          {!s.hora.valida ? "Errado" : relogioOk ? "Certo" : "Conserto"}
         </Bloco>
         <Bloco icone={HardDrive} ok={memoriaOk} rotulo="memória">
           {usado}%
@@ -111,6 +141,12 @@ function Central({ s }: { s: StatusCoordenador }) {
           {s.armazenamento.registros.toLocaleString("pt-BR")}
         </Bloco>
       </div>
+      {s.hora.valida && !relogioOk && (
+        <Aviso variante="info">
+          A hora está certa agora, mas o relógio da central precisa de conserto (pilha ou fio). Se faltar
+          energia, a hora pode se perder.
+        </Aviso>
+      )}
     </section>
   )
 }

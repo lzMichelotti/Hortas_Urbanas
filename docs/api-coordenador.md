@@ -1,9 +1,12 @@
 # API HTTP do coordenador (v1)
 
-> Cópia de `docs/api.md` do repositório [horta-iot-espnow](https://github.com/lzMichelotti/horta-iot-espnow), commit `14d41b0`. Não editar aqui: mudanças no contrato começam no firmware e são copiadas de novo. Os links relativos apontam para arquivos daquele repositório.
+> Cópia de `docs/api.md` do repositório [horta-iot-espnow](https://github.com/lzMichelotti/horta-iot-espnow), commit `dfec9f1` (revisão 1.4). Não editar aqui: mudanças no contrato começam no firmware e são copiadas de novo. Os links relativos apontam para arquivos daquele repositório.
 
-> **Situação: especificação aprovada (Etapa 8, passos 2 e 3); implementação em andamento.**
+> **Situação: implementada e medida (Etapa 8); alertas na Etapa 9.**
 > **Revisão 1.1 (20/10/2026, firmware `coordenador 8.1`):** `/status` ganha `coordenador` e `armazenamento.geracao` (seção 2.4.1), campos novos que não quebram a API v1.
+> **Revisão 1.2 (26/11/2026, Etapa 9):** `/alertas` preenchida (seção 4.9); `/nos` com `modo_energia` e `alertas_ativos` (seção 4.2); cada leitura com `solo_classe` (seção 4.4). Só campos novos, API v1 compatível; o único valor que muda é `"regras"`, de `"nao_implementadas"` para `"v1"`. Os nomes e valores de `modo_energia` e `solo_classe` são os que o app já esperava (repositório do app, `tipos.ts`).
+> **Revisão 1.3 (26/11/2026):** `/alertas` ganha o `tipo` **`no_sem_bateria`** (seção 4.9): o nó desligou por bateria fraca (calado depois do último pacote em modo `critico`), no lugar do `sem_comunicar` nesse caso. Só um valor novo de `tipo`, API v1 compatível; um cliente que não conhece o tipo o mostra como aviso genérico. O `limiar` do `sem_comunicar` continua seguindo o modo da bateria do nó, agora com os períodos de uma fonte única compartilhada com o nó.
+> **Revisão 1.4 (07/12/2026, Etapa 6, firmware `coordenador 8.2`):** RTC DS3231 no coordenador. `/status` (e a resposta do `PUT /hora`): `hora.fonte` ganha o valor **`rtc`** e `hora.rtc` traz o estado do DS3231 (seção 4.1). O `PUT /hora` grava também no DS3231 (seção 4.6). Só campos e valores novos, API v1 compatível; a hora passa a sobreviver à falta de energia (seção 2.2).
 
 API para o app (e para um notebook) consultar o sistema pela rede Wi-Fi do próprio coordenador, sem Internet.
 
@@ -39,7 +42,7 @@ Nomes em português, sem acento, `snake_case`, como no resto do projeto.
 
 ### 2.2 Hora
 
-O coordenador ainda não tem RTC com bateria (o DS3231 fica para a Etapa 6). A hora vem do relógio do sistema, acertado pela API ou pela serial, e **se perde quando falta energia**. Por isso toda hora vem com a sua origem:
+Desde a Etapa 6 (revisão 1.4), o coordenador tem um RTC DS3231 com pilha: a hora acertada uma vez (pela API ou pela serial) **sobrevive à falta de energia**, e toda leitura sai `valida` desde o boot ([`relogio.md`](relogio.md)). Se o DS3231 falhar (pilha retirada, fio solto), a hora pode voltar a faltar. Por isso toda hora continua vindo com a sua origem:
 
 ```json
 "hora": { "utc": "2026-10-19T14:30:00Z", "origem": "valida" }
@@ -49,7 +52,7 @@ O coordenador ainda não tem RTC com bateria (o DS3231 fica para a Etapa 6). A h
 |---|---|---|
 | `valida` | o relógio estava acertado quando o pacote chegou | hora da **leitura** (recepção − idade) |
 | `reconstruida` | chegou antes do acerto, no mesmo boot do coordenador; hora calculada pelo primeiro registro com hora daquele boot | hora da leitura, estimada |
-| `sem_hora` | chegou num boot em que o relógio nunca foi acertado | `null` |
+| `sem_hora` | chegou num boot em que o relógio nunca foi acertado (nem pelo DS3231) | `null` |
 
 - Formato: **ISO 8601 em UTC** (`AAAA-MM-DDTHH:MM:SSZ`), sem fuso; o app converte para a hora local.
 - A hora é **da leitura**, não da recepção: para leituras que esperaram na fila do nó (coordenador fora do ar), o coordenador desconta a `idade_s` ([`protocolo.md`](protocolo.md), seção 13.6). Erro típico: ~1,1 % da idade.
@@ -141,7 +144,7 @@ Authorization: Bearer <token>
 | GET | `/api/v1/leituras/atuais` | só a última leitura de cada nó (tela inicial do app) | não |
 | GET | `/api/v1/leituras` | histórico paginado, por nó e período | não |
 | GET | `/api/v1/exportar.csv` | histórico em CSV (download) | não |
-| GET | `/api/v1/alertas` | esqueleto (regras na Etapa 9) | não |
+| GET | `/api/v1/alertas` | alertas ativos (com `?incluir=resolvidos`, também os resolvidos) | não |
 | PUT | `/api/v1/hora` | acertar o relógio | **sim** |
 | PATCH | `/api/v1/nos/{mac}` | nome e calibração do solo | **sim** |
 | POST | `/api/v1/nos/{mac}/calibrar` | ponto seco ou úmido = solo da última leitura (calibração em campo) | **sim** |
@@ -153,7 +156,11 @@ Authorization: Bearer <token>
   "coordenador": "88:57:21:70:91:fc",
   "firmware": "coordenador 8.1", "protocolo": 3, "api": 1,
   "boot": 112, "uptime_s": 86400,
-  "hora": { "utc": "2026-10-19T14:30:00Z", "valida": true, "fonte": "manual" },
+  "hora": {
+    "utc": "2026-10-19T14:30:00Z", "valida": true, "fonte": "rtc",
+    "rtc": { "estado": "ok", "temperatura_c": 26.50, "ultima_sincronia_utc": "2026-10-19T14:00:00Z",
+             "ultimo_ajuste_ms": 3, "falhas": 0, "gravacao_pendente": false }
+  },
   "armazenamento": {
     "estado": "ok", "geracao": "3fa91c07", "total_kb": 1920, "usado_kb": 612,
     "registros": 11984, "segmentos": 26, "registros_por_segmento": 470, "max_segmentos": 56,
@@ -166,7 +173,13 @@ Authorization: Bearer <token>
 ```
 
 - `coordenador` e `armazenamento.geracao`: identificação e chave das leituras (seção 2.4.1).
-- `hora.fonte`: `nenhuma` (relógio não acertado desde o último corte de energia), `manual` (acertado neste boot) ou `herdada` (acertado antes de um reset por software).
+- `hora.fonte`: `rtc` (lida do DS3231, revisão 1.4), `manual` (acertada pela API ou pela serial neste boot), `herdada` (acertada antes de um reset por software, com o DS3231 fora) ou `nenhuma` (hora inválida: DS3231 sem hora confiável e sem acerto).
+- `hora.rtc` (revisão 1.4): situação do DS3231 ([`relogio.md`](relogio.md), seção 4).
+  - `estado`: `ok`; `parado` (o oscilador parou, por exemplo com a pilha retirada: a hora dele não é usada até um novo acerto); `sem_resposta` (erro de comunicação, por exemplo fio solto; conferido a cada 1 min); `hora_invalida` (respondeu com uma data impossível); `nao_lido`.
+  - `temperatura_c`: sensor interno do DS3231 (±3 °C; não é a temperatura do ar); `null` se nunca lido.
+  - `ultima_sincronia_utc` e `ultimo_ajuste_ms`: a cada 1 h o relógio do sistema é corrigido pelo DS3231; o ajuste é DS3231 − sistema (`null` antes da primeira sincronia).
+  - `falhas`: leituras sem resposta desde o boot. `gravacao_pendente`: um acerto ainda não chegou ao DS3231.
+  - Sugestão para o app: aviso de manutenção se `estado` for diferente de `ok` (o coordenador continua funcionando, mas a hora pode se perder na próxima falta de energia).
 - `armazenamento.mais_antigo_utc`: hora da leitura mais antiga com hora válida ainda no histórico (`null` se não houver).
 - `escrita_habilitada`: `false` enquanto o token não for configurado na COORD (toda escrita responde `401`).
 - `armazenamento.estado`: `ok`, `formatado_no_boot`, `espaco_baixo`, `falhas_de_gravacao` ou `nao_montado` ([`persistencia.md`](persistencia.md), seção 7); base para o alerta de armazenamento.
@@ -181,6 +194,8 @@ Authorization: Bearer <token>
       "calibracao": { "solo_mv_seco": 1400, "solo_mv_umido": 655 },
       "visto": { "ha_s": 9 },
       "bateria_mv": 3386,
+      "modo_energia": "normal",
+      "alertas_ativos": 0,
       "ultima_leitura": { "...": "mesmo formato da seção 4.4" },
       "estatisticas": {
         "desde_boot_do_coordenador": true,
@@ -197,6 +212,8 @@ Authorization: Bearer <token>
 - `visto.ha_s`: segundos desde a recepção da última leitura gravada (pelo relógio interno, vale mesmo sem hora válida; `visto: null` se não dá para saber, por exemplo, de um boot anterior sem hora). A hora da leitura está em `ultima_leitura.hora`.
 - `ultima_leitura` não tem `id` (vem da RAM); o histórico tem.
 - `estatisticas` são contadas **desde o último boot do coordenador** (ficam em RAM).
+- `modo_energia` (revisão 1.2): modo de proteção da bateria **decidido no nó** e enviado no pacote ([`protocolo.md`](protocolo.md), seção 14): `normal`, `economia` ou `critico`; `null` se desconhecido (firmware anterior à Etapa 9, ou nó sem leitura). `critico` = o nó mandou o último pacote antes de silenciar.
+- `alertas_ativos` (revisão 1.2): quantos alertas deste nó estão ativos em `/alertas`.
 - Sem nenhuma leitura ainda: `ultima_leitura: null`, `visto: null`.
 
 ### 4.3 `GET /api/v1/leituras/atuais`
@@ -219,7 +236,7 @@ Parâmetros: `no` (MAC, opcional), `de` e `ate` (ISO 8601 UTC ou epoch, opcionai
       "hora": { "utc": "2026-10-19T14:29:51Z", "origem": "valida" },
       "idade_s": 0,
       "temperatura_c": 21.66, "umidade_ar_pct": 75.14,
-      "solo_mv": 1066, "solo_pct": 44.8, "alimentacao_mv": 3386,
+      "solo_mv": 1066, "solo_pct": 44.8, "solo_classe": "umido", "alimentacao_mv": 3386,
       "estados": { "temperatura": "ok", "umidade_ar": "ok", "solo": "ok", "alimentacao": "ok" },
       "rssi_dbm": -61,
       "no_boot": 38, "no_seq": 3, "perdidos_antes": 0
@@ -230,6 +247,7 @@ Parâmetros: `no` (MAC, opcional), `de` e `ate` (ISO 8601 UTC ou epoch, opcionai
 ```
 
 - `idade_s > 0`: a leitura esperou na fila do nó (coordenador fora do ar) e chegou depois.
+- `solo_classe` (revisão 1.2): `seco`, `umido` ou `muito_umido`, pelo `solo_pct` (calibração **atual** do nó) e pelos limites do coordenador ([`alertas.md`](alertas.md), seção 3); `null` sem calibração ou com o solo em erro. Vale em toda leitura: `/leituras`, `/leituras/atuais` e `ultima_leitura` de `/nos`. O app só exibe o rótulo.
 - `perdidos_antes`: leituras que o próprio nó descartou antes desta (fila cheia).
 - Exemplos: `/api/v1/leituras?no=88:57:21:70:93:70&de=2026-10-19T00:00:00Z&limite=100`; sincronização incremental: `?ordem=asc&cursor=<proximo_cursor guardado>`.
 
@@ -245,9 +263,11 @@ Mesmos filtros (`no`, `de`, `ate`), sempre em ordem crescente, **todas** as linh
 
 ou `{ "epoch": 1792420200 }`. Resposta: o mesmo bloco `hora` do status e o salto aplicado (`"ajuste_s": -3`).
 
-Política de aceitação: **sempre aceita**, desde que com token e dentro da faixa plausível 2026–2100, também com o relógio já válido (corrige a deriva do relógio do ESP32). Fora da faixa: `400`. O salto aplicado volta na resposta e fica no log `[HTTP]`, como no acerto pela serial (Etapa 7: aceitar saltos e registrar).
+Política de aceitação: **sempre aceita**, desde que com token e dentro da faixa plausível 2026–2100, também com o relógio já válido. Fora da faixa: `400`. O salto aplicado volta na resposta e fica no log `[HTTP]`, como no acerto pela serial (Etapa 7: aceitar saltos e registrar).
 
-Uso previsto pelo app: ao conectar, ler `/status`; se `hora.valida` for `false` ou a diferença para o relógio do celular passar de alguns segundos, enviar a hora do celular (que vem da rede celular/NTP).
+Revisão 1.4: o acerto é gravado também no DS3231 e zera o indicador de parada dele (OSF), então vale depois da falta de energia. Se o DS3231 não responder, a resposta continua `200` e `hora.rtc.gravacao_pendente` fica `true` até ele voltar.
+
+Uso previsto pelo app: ao conectar, ler `/status`; se `hora.valida` for `false` ou a diferença para o relógio do celular passar de alguns segundos, enviar a hora do celular (que vem da rede celular/NTP). Com o DS3231, isso deve ser raro (deriva de ±2 ppm, ~1 min por ano; [`relogio.md`](relogio.md)).
 
 ### 4.7 `PATCH /api/v1/nos/{mac}` (token)
 
@@ -270,13 +290,55 @@ Usa o `solo_mv` da **última leitura** do nó como ponto seco ou úmido (procedi
 
 ### 4.9 `GET /api/v1/alertas`
 
-Só o formato, para o app já ter onde mostrar; as regras são da Etapa 9:
+Alertas gerados no coordenador a partir das leituras (Etapa 9; regras, limiares e estados em [`alertas.md`](alertas.md)). Por padrão, **só os ativos**; com `?incluir=resolvidos`, também os resolvidos que o coordenador ainda guarda (um por regra e por nó, até a regra ativar de novo). Outro valor de `incluir`: `400`.
 
 ```json
-{ "alertas": [], "regras": "nao_implementadas" }
+{
+  "alertas": [
+    {
+      "tipo": "solo_seco", "mac": "88:57:21:70:a6:ec", "nome": "horta1",
+      "estado": "ativo",
+      "desde": { "utc": "2026-11-22T18:20:05Z", "origem": "valida" },
+      "ha_s": 1260,
+      "fim": null,
+      "valor": -101.2, "limiar": 25.0, "unidade": "pct"
+    }
+  ],
+  "regras": "v1",
+  "ativos": 1
+}
 ```
 
-Formato previsto de cada alerta: `{ "tipo": "bateria_baixa", "mac": "...", "desde": { "utc": ..., "origem": ... }, "valor": 3150, "limiar": 3300 }`.
+| Campo | Significado |
+|---|---|
+| `tipo`, `mac`, `desde`, `valor`, `limiar` | os do formato previsto na Etapa 8 |
+| `tipo` | `solo_seco`, `solo_encharcado`, `temperatura_alta`, `temperatura_baixa`, `bateria_baixa`, `bateria_critica`, `sem_comunicar`, `erro_sensor_ar`, `erro_sensor_solo`, `erro_sensor_alimentacao`, `no_sem_bateria` (revisão 1.3). O cliente deve aceitar tipos que não conhece (texto genérico) |
+| `no_sem_bateria` (revisão 1.3) | **nó desligado por bateria fraca**: a última leitura veio em modo `critico` (o último pacote antes de o nó silenciar) e ele está calado há mais que o limite. Fica **no lugar** do `sem_comunicar` (os dois nunca ficam ativos juntos), com o `bateria_critica` ativo ao lado. Resolve sozinho com qualquer leitura nova (bateria recarregada). `valor` e `limiar` em s, como no `sem_comunicar`. Se o pacote do crítico se perdeu, o silêncio continua como `sem_comunicar` (causa desconhecida) |
+| `nome` | nome do nó no cadastro atual |
+| `estado` | `ativo` ou `resolvido` |
+| `desde` | hora da **leitura** que começou o alerta, no mesmo formato de `/leituras` (seção 2.2): `valida`, `reconstruida` ou `sem_hora` (`utc: null`). No `sem_comunicar` e no `no_sem_bateria`, é a última leitura recebida antes do silêncio |
+| `ha_s` | segundos desde essa leitura, pelo relógio interno (vale sem hora válida, no mesmo boot do coordenador); `null` se não dá para saber |
+| `fim` | hora da leitura que resolveu (`null` se ativo) |
+| `valor` | **último** valor medido (o atual, não o do início): solo em % com 1 casa (sem o limite de 0–100 %), temperatura em °C com 2 casas, bateria em mV, `sem_comunicar` e `no_sem_bateria` em s (tempo calado); `null` nos erros de sensor |
+| `limiar` | limiar de ativação, na mesma unidade; `null` na bateria (o modo é decidido no nó) e nos erros de sensor. No `sem_comunicar` e no `no_sem_bateria`: 3 períodos do nó no modo da última leitura (produção: 45 min no normal, 3 h na economia e no crítico; [`alertas.md`](alertas.md), 4) |
+| `unidade` | `pct`, `c`, `mv`, `s` ou `null` |
+| `regras` | versão das regras (`"v1"`); era `"nao_implementadas"` antes da Etapa 9 |
+| `ativos` | total de alertas ativos |
+
+Exemplo real do `no_sem_bateria` (26/11/2026, bancada: env `teste_alertas` da COORD, limite de 90 s; [`dados/etapa9/brutos/no_sem_bateria/`](../dados/etapa9/brutos/no_sem_bateria/)):
+
+```json
+{
+  "tipo": "no_sem_bateria", "mac": "88:57:21:70:a6:ec", "nome": "horta1",
+  "estado": "ativo",
+  "desde": { "utc": null, "origem": "sem_hora" },
+  "ha_s": 124,
+  "fim": null,
+  "valor": 120, "limiar": 90, "unidade": "s"
+}
+```
+
+Os alertas vivem na RAM do coordenador e são **reconstruídos do histórico** a cada boot (com o início correto); o `sem_comunicar` e o `no_sem_bateria` só são reconstruídos depois da primeira verificação, e a hora dos alertas que começaram num boot sem hora acertada fica `sem_hora`.
 
 ## 5. Desempenho e limites
 
@@ -332,6 +394,8 @@ No navegador deste aparelho, o endereço da rede local foi alcançado pelo Wi-Fi
 
 Observações do teste: a COORD tinha reiniciado e estava **sem hora** (`"valida": false`), então as leituras do NÓ 1 apareceram como `sem_hora`. É o caso que o app resolve enviando a hora do celular ao conectar (`PUT /api/v1/hora`, seção 4.6). As leituras dos nós `02:00:00:00:00:01` e `:02` são os registros sintéticos criados para o teste de exportação completa. Em 20/10/2026 o histórico foi exportado (26 217 linhas, 84 % sintéticas; as 4 073 do NÓ 1 em [`dados/etapa10/brutos`](../dados/etapa10/brutos/)) e formatado, e esses nós saíram do `/nos`.
 
+**Etapa 9 (26/11/2026, revisão 1.2):** com os alertas ligados, `/status`, `/nos`, `/leituras/atuais` e `/alertas` ficaram em 5,2–6,7 ms na COORD (mediana; 20 requisições cada, 0 falhas), pela ponte HTTP, já que o PC não tem Wi-Fi ([`alertas.md`](alertas.md), seção 8).
+
 ## 6. Decisões (passo 2)
 
 | Decisão | Escolha | Por quê |
@@ -339,7 +403,7 @@ Observações do teste: a COORD tinha reiniciado e estava **sem hora** (`"valida
 | Rotas | as da seção 4, sob `/api/v1` | cobrem o roteiro; `/leituras/atuais` serve à tela inicial e `/calibrar` à calibração em campo |
 | Página máxima | 200 (padrão 50), provisório | ~80 KB de JSON; confirmar com a medição de convivência com o ESP-NOW |
 | CSV | sem token | só leitura, e o resto da API já é legível na rede WPA2 |
-| Acerto da hora | sempre aceita, com token e faixa plausível; salto registrado | o relógio do ESP32 sem DS3231 deriva; é a mesma política da serial |
+| Acerto da hora | sempre aceita, com token e faixa plausível; salto registrado | o relógio do ESP32 sem DS3231 deriva; é a mesma política da serial. Desde a 1.4, grava também no DS3231 |
 | CORS | desligado | depende da tecnologia do app (não confirmada); liga com `enableCORS` se for uma página web servida de outro endereço |
 | Id do coordenador (rev. 1.1) | MAC base do eFuse (STA) | não some com `erase_flash`, NVS apagada ou formatação; um id na NVS sumiria numa regravação completa. Trocar a placa muda o id, e o backend refaz a associação com a horta |
 | Chave das leituras (rev. 1.1) | (`coordenador`, `geracao`, `id`) | (`coordenador`, MAC, `no_boot`, `no_seq`) se repete depois de `no esquecer`; o id global recomeça ao formatar. A geração no LittleFS acompanha o histórico e não depende da NVS |
